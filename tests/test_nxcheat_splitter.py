@@ -12,8 +12,11 @@ if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
 from nxCheat_Splitter import (  # noqa: E402
+    _TTK_STYLE_NAMES,
     _apply_theme_to_widgets,
-    _capture_control_theme_defaults,
+    _configure_ttk_styles,
+    _detect_dark_mode,
+    _get_theme_palette,
     create_eden_files,
     extract_build_id_from_filename,
     get_dnd_unavailable_message,
@@ -40,14 +43,46 @@ class PathContext:
 class FakeWidget:
     """Small Tk-like test double for exercising theme helpers without a GUI."""
 
-    def __init__(self, **options):
+    def __init__(self, rgb_map=None, **options):
         self.options = dict(options)
+        self.rgb_map = dict(rgb_map or {})
 
     def cget(self, option):
         return self.options[option]
 
     def configure(self, **options):
         self.options.update(options)
+
+    def winfo_rgb(self, color):
+        if color not in self.rgb_map:
+            raise ValueError(color)
+        return self.rgb_map[color]
+
+
+class FakeStyle:
+    """Record ttk style configuration so theme helpers can be tested offline."""
+
+    def __init__(self, themes=("clam",), current_theme="default"):
+        self.themes = tuple(themes)
+        self.current_theme = current_theme
+        self.used_themes = []
+        self.configured = {}
+        self.mapped = {}
+
+    def theme_names(self):
+        return self.themes
+
+    def theme_use(self, theme=None):
+        if theme is None:
+            return self.current_theme
+        self.current_theme = theme
+        self.used_themes.append(theme)
+
+    def configure(self, style_name, **options):
+        self.configured.setdefault(style_name, {}).update(options)
+
+    def map(self, style_name, **options):
+        self.mapped.setdefault(style_name, {}).update(options)
 
 
 class NxCheatSplitterTests(unittest.TestCase):
@@ -133,66 +168,71 @@ class NxCheatSplitterTests(unittest.TestCase):
         self.assertIn("drag-and-drop is unavailable", message.lower())
         self.assertIn("Browse .txt File", message)
 
-    def test_capture_control_theme_defaults_reads_widget_values_from_the_widgets(self):
-        darkmode_button = FakeWidget(bg="toolbar", fg="icon-foreground", text="sun")
-        browse_button = FakeWidget(bg="browse-bg", fg="browse-fg")
-        convert_button = FakeWidget(bg="convert-bg", fg="convert-fg")
-        checkbox_include_name = FakeWidget(
-            bg="checkbox-bg",
-            fg="checkbox-fg",
-            selectcolor="checkbox-select",
+    def test_detect_dark_mode_returns_true_for_dark_backgrounds(self):
+        window = FakeWidget(
+            bg="systemDark",
+            rgb_map={"systemDark": (4096, 4096, 4096)},
         )
 
-        defaults = _capture_control_theme_defaults(
-            darkmode_button=darkmode_button,
-            browse_button=browse_button,
-            convert_button=convert_button,
-            checkbox_include_name=checkbox_include_name,
+        self.assertTrue(_detect_dark_mode(window))
+
+    def test_detect_dark_mode_returns_false_for_light_backgrounds(self):
+        window = FakeWidget(
+            bg="systemLight",
+            rgb_map={"systemLight": (61680, 61680, 61680)},
         )
 
+        self.assertFalse(_detect_dark_mode(window))
+
+    def test_detect_dark_mode_falls_back_to_light_when_color_lookup_fails(self):
+        window = FakeWidget(bg="unknownColor")
+
+        self.assertFalse(_detect_dark_mode(window))
+
+    def test_configure_ttk_styles_uses_clam_and_applies_palette_colors(self):
+        style = FakeStyle(themes=("aqua", "clam"), current_theme="aqua")
+        palette = _get_theme_palette(True)
+
+        _configure_ttk_styles(style, palette)
+
+        self.assertEqual(style.used_themes, ["clam"])
         self.assertEqual(
-            defaults,
-            {
-                "darkmode_button": {
-                    "bg": "toolbar",
-                    "fg": "icon-foreground",
-                    "text": "sun",
-                },
-                "browse_button": {"bg": "browse-bg", "fg": "browse-fg"},
-                "convert_button": {"bg": "convert-bg", "fg": "convert-fg"},
-                "checkbox_include_name": {
-                    "bg": "checkbox-bg",
-                    "fg": "checkbox-fg",
-                    "selectcolor": "checkbox-select",
-                },
-            },
+            style.configured[_TTK_STYLE_NAMES["button"]]["background"],
+            palette["button_bg"],
+        )
+        self.assertEqual(
+            style.configured[_TTK_STYLE_NAMES["entry"]]["fieldbackground"],
+            palette["input_bg"],
+        )
+        self.assertEqual(
+            style.configured[_TTK_STYLE_NAMES["checkbutton"]]["foreground"],
+            palette["label_fg"],
+        )
+        self.assertEqual(
+            style.mapped[_TTK_STYLE_NAMES["toggle_button"]]["background"],
+            [
+                ("pressed", palette["button_pressed_bg"]),
+                ("active", palette["button_hover_bg"]),
+            ],
         )
 
-    def test_apply_theme_to_widgets_applies_dark_palette_to_controls(self):
+    def test_apply_theme_to_widgets_applies_dark_palette_and_placeholder_text(self):
+        style = FakeStyle()
+        palette = _get_theme_palette(True)
         window = FakeWidget(bg="light-window")
         label_buildid = FakeWidget(bg="label-bg", fg="label-fg")
         label_cheats = FakeWidget(bg="label-bg", fg="label-fg")
         label_dnd_status = FakeWidget(bg="status-bg", fg="status-fg")
-        checkbox_include_name = FakeWidget(
-            bg="checkbox-bg",
-            fg="checkbox-fg",
-            selectcolor="checkbox-select",
-        )
-        entry_buildid = FakeWidget(bg="entry-bg", fg="entry-fg", insertbackground="entry-insert")
-        text_cheats = FakeWidget(bg="text-bg", fg="text-fg", insertbackground="text-insert")
-        browse_button = FakeWidget(bg="browse-bg", fg="browse-fg")
-        convert_button = FakeWidget(bg="convert-bg", fg="convert-fg")
-        darkmode_button = FakeWidget(bg="darkmode-bg", fg="darkmode-fg", text="sun")
-
-        defaults = _capture_control_theme_defaults(
-            darkmode_button=darkmode_button,
-            browse_button=browse_button,
-            convert_button=convert_button,
-            checkbox_include_name=checkbox_include_name,
-        )
+        checkbox_include_name = FakeWidget()
+        entry_buildid = FakeWidget()
+        text_cheats = FakeWidget()
+        browse_button = FakeWidget()
+        convert_button = FakeWidget()
+        darkmode_button = FakeWidget(text="placeholder")
 
         _apply_theme_to_widgets(
-            dark_mode_on=True,
+            palette=palette,
+            style=style,
             window=window,
             label_buildid=label_buildid,
             label_cheats=label_cheats,
@@ -203,124 +243,41 @@ class NxCheatSplitterTests(unittest.TestCase):
             browse_button=browse_button,
             convert_button=convert_button,
             darkmode_button=darkmode_button,
-            control_theme_defaults=defaults,
+            text_is_placeholder=True,
         )
 
-        self.assertEqual(window.options["bg"], "#1e1e1e")
-        self.assertEqual(label_buildid.options["fg"], "#ffffff")
-        self.assertEqual(label_cheats.options["fg"], "#ffffff")
-        self.assertEqual(label_dnd_status.options["fg"], "#ffd27f")
-        self.assertEqual(checkbox_include_name.options["bg"], "#1e1e1e")
-        self.assertEqual(checkbox_include_name.options["fg"], "#ffffff")
-        self.assertEqual(checkbox_include_name.options["selectcolor"], "#1e1e1e")
-        self.assertEqual(entry_buildid.options["bg"], "#2b2b2b")
-        self.assertEqual(entry_buildid.options["insertbackground"], "#ffffff")
-        self.assertEqual(text_cheats.options["bg"], "#2b2b2b")
-        self.assertEqual(text_cheats.options["insertbackground"], "#ffffff")
-        self.assertEqual(browse_button.options["bg"], "#3c3c3c")
-        self.assertEqual(browse_button.options["fg"], "#ffffff")
-        self.assertEqual(convert_button.options["bg"], "#3c3c3c")
-        self.assertEqual(convert_button.options["fg"], "#ffffff")
-        self.assertEqual(darkmode_button.options["bg"], "#3c3c3c")
-        self.assertEqual(darkmode_button.options["fg"], "#ffffff")
-        self.assertEqual(darkmode_button.options["text"], "🌑")
+        self.assertEqual(window.options["bg"], palette["window_bg"])
+        self.assertEqual(label_buildid.options["fg"], palette["label_fg"])
+        self.assertEqual(label_cheats.options["fg"], palette["label_fg"])
+        self.assertEqual(label_dnd_status.options["fg"], palette["info_fg"])
+        self.assertEqual(text_cheats.options["bg"], palette["text_bg"])
+        self.assertEqual(text_cheats.options["fg"], palette["placeholder_fg"])
+        self.assertEqual(text_cheats.options["insertbackground"], palette["text_fg"])
+        self.assertEqual(text_cheats.options["highlightbackground"], palette["text_border"])
+        self.assertEqual(text_cheats.options["highlightcolor"], palette["focus_ring"])
+        self.assertEqual(browse_button.options["style"], _TTK_STYLE_NAMES["button"])
+        self.assertEqual(convert_button.options["style"], _TTK_STYLE_NAMES["button"])
+        self.assertEqual(darkmode_button.options["style"], _TTK_STYLE_NAMES["toggle_button"])
+        self.assertEqual(darkmode_button.options["text"], palette["toggle_icon"])
+        self.assertEqual(checkbox_include_name.options["style"], _TTK_STYLE_NAMES["checkbutton"])
+        self.assertEqual(entry_buildid.options["style"], _TTK_STYLE_NAMES["entry"])
 
-    def test_apply_theme_to_widgets_restores_cached_control_defaults_in_light_mode(self):
-        window = FakeWidget(bg="light-window")
+    def test_apply_theme_to_widgets_applies_light_palette_and_loaded_text(self):
+        style = FakeStyle()
+        palette = _get_theme_palette(False)
+        window = FakeWidget(bg="dark-window")
         label_buildid = FakeWidget(bg="label-bg", fg="label-fg")
         label_cheats = FakeWidget(bg="label-bg", fg="label-fg")
-        label_dnd_status = FakeWidget(bg="status-bg", fg="status-fg")
-        checkbox_include_name = FakeWidget(
-            bg="checkbox-bg",
-            fg="checkbox-fg",
-            selectcolor="checkbox-select",
-        )
-        entry_buildid = FakeWidget(bg="entry-bg", fg="entry-fg", insertbackground="entry-insert")
-        text_cheats = FakeWidget(bg="text-bg", fg="text-fg", insertbackground="text-insert")
-        browse_button = FakeWidget(bg="browse-bg", fg="browse-fg")
-        convert_button = FakeWidget(bg="convert-bg", fg="convert-fg")
-        darkmode_button = FakeWidget(bg="darkmode-bg", fg="darkmode-fg", text="sun")
-
-        defaults = _capture_control_theme_defaults(
-            darkmode_button=darkmode_button,
-            browse_button=browse_button,
-            convert_button=convert_button,
-            checkbox_include_name=checkbox_include_name,
-        )
+        checkbox_include_name = FakeWidget()
+        entry_buildid = FakeWidget()
+        text_cheats = FakeWidget()
+        browse_button = FakeWidget()
+        convert_button = FakeWidget()
+        darkmode_button = FakeWidget(text="placeholder")
 
         _apply_theme_to_widgets(
-            dark_mode_on=True,
-            window=window,
-            label_buildid=label_buildid,
-            label_cheats=label_cheats,
-            label_dnd_status=label_dnd_status,
-            checkbox_include_name=checkbox_include_name,
-            entry_buildid=entry_buildid,
-            text_cheats=text_cheats,
-            browse_button=browse_button,
-            convert_button=convert_button,
-            darkmode_button=darkmode_button,
-            control_theme_defaults=defaults,
-        )
-
-        _apply_theme_to_widgets(
-            dark_mode_on=False,
-            window=window,
-            label_buildid=label_buildid,
-            label_cheats=label_cheats,
-            label_dnd_status=label_dnd_status,
-            checkbox_include_name=checkbox_include_name,
-            entry_buildid=entry_buildid,
-            text_cheats=text_cheats,
-            browse_button=browse_button,
-            convert_button=convert_button,
-            darkmode_button=darkmode_button,
-            control_theme_defaults=defaults,
-        )
-
-        self.assertEqual(window.options["bg"], "#f0f0f0")
-        self.assertEqual(label_buildid.options["fg"], "#000000")
-        self.assertEqual(label_cheats.options["fg"], "#000000")
-        self.assertEqual(label_dnd_status.options["fg"], "#8a5c00")
-        self.assertEqual(checkbox_include_name.options["bg"], "checkbox-bg")
-        self.assertEqual(checkbox_include_name.options["fg"], "checkbox-fg")
-        self.assertEqual(checkbox_include_name.options["selectcolor"], "checkbox-select")
-        self.assertEqual(entry_buildid.options["bg"], "white")
-        self.assertEqual(entry_buildid.options["fg"], "#000000")
-        self.assertEqual(text_cheats.options["bg"], "white")
-        self.assertEqual(text_cheats.options["fg"], "#000000")
-        self.assertEqual(browse_button.options["bg"], "browse-bg")
-        self.assertEqual(browse_button.options["fg"], "browse-fg")
-        self.assertEqual(convert_button.options["bg"], "convert-bg")
-        self.assertEqual(convert_button.options["fg"], "convert-fg")
-        self.assertEqual(darkmode_button.options["bg"], "darkmode-bg")
-        self.assertEqual(darkmode_button.options["fg"], "darkmode-fg")
-        self.assertEqual(darkmode_button.options["text"], "sun")
-
-    def test_apply_theme_to_widgets_allows_missing_drag_and_drop_status_label(self):
-        window = FakeWidget(bg="light-window")
-        label_buildid = FakeWidget(bg="label-bg", fg="label-fg")
-        label_cheats = FakeWidget(bg="label-bg", fg="label-fg")
-        checkbox_include_name = FakeWidget(
-            bg="checkbox-bg",
-            fg="checkbox-fg",
-            selectcolor="checkbox-select",
-        )
-        entry_buildid = FakeWidget(bg="entry-bg", fg="entry-fg", insertbackground="entry-insert")
-        text_cheats = FakeWidget(bg="text-bg", fg="text-fg", insertbackground="text-insert")
-        browse_button = FakeWidget(bg="browse-bg", fg="browse-fg")
-        convert_button = FakeWidget(bg="convert-bg", fg="convert-fg")
-        darkmode_button = FakeWidget(bg="darkmode-bg", fg="darkmode-fg", text="sun")
-
-        defaults = _capture_control_theme_defaults(
-            darkmode_button=darkmode_button,
-            browse_button=browse_button,
-            convert_button=convert_button,
-            checkbox_include_name=checkbox_include_name,
-        )
-
-        _apply_theme_to_widgets(
-            dark_mode_on=False,
+            palette=palette,
+            style=style,
             window=window,
             label_buildid=label_buildid,
             label_cheats=label_cheats,
@@ -331,11 +288,118 @@ class NxCheatSplitterTests(unittest.TestCase):
             browse_button=browse_button,
             convert_button=convert_button,
             darkmode_button=darkmode_button,
-            control_theme_defaults=defaults,
+            text_is_placeholder=False,
         )
 
-        self.assertEqual(window.options["bg"], "#f0f0f0")
-        self.assertEqual(darkmode_button.options["text"], "sun")
+        self.assertEqual(window.options["bg"], palette["window_bg"])
+        self.assertEqual(text_cheats.options["bg"], palette["text_bg"])
+        self.assertEqual(text_cheats.options["fg"], palette["text_fg"])
+        self.assertEqual(text_cheats.options["selectbackground"], palette["selection_bg"])
+        self.assertEqual(text_cheats.options["selectforeground"], palette["selection_fg"])
+        self.assertEqual(darkmode_button.options["text"], palette["toggle_icon"])
+
+    def test_apply_theme_to_widgets_handles_dark_light_dark_toggle_sequence(self):
+        style = FakeStyle(themes=("aqua", "clam"), current_theme="aqua")
+        window = FakeWidget(bg="window")
+        label_buildid = FakeWidget(bg="label-bg", fg="label-fg")
+        label_cheats = FakeWidget(bg="label-bg", fg="label-fg")
+        label_dnd_status = FakeWidget(bg="status-bg", fg="status-fg")
+        checkbox_include_name = FakeWidget()
+        entry_buildid = FakeWidget()
+        text_cheats = FakeWidget()
+        browse_button = FakeWidget()
+        convert_button = FakeWidget()
+        darkmode_button = FakeWidget(text="placeholder")
+
+        for dark_mode_on in (True, False, True):
+            _apply_theme_to_widgets(
+                palette=_get_theme_palette(dark_mode_on),
+                style=style,
+                window=window,
+                label_buildid=label_buildid,
+                label_cheats=label_cheats,
+                label_dnd_status=label_dnd_status,
+                checkbox_include_name=checkbox_include_name,
+                entry_buildid=entry_buildid,
+                text_cheats=text_cheats,
+                browse_button=browse_button,
+                convert_button=convert_button,
+                darkmode_button=darkmode_button,
+                text_is_placeholder=False,
+            )
+
+        final_palette = _get_theme_palette(True)
+        self.assertEqual(window.options["bg"], final_palette["window_bg"])
+        self.assertEqual(text_cheats.options["fg"], final_palette["text_fg"])
+        self.assertEqual(darkmode_button.options["text"], final_palette["toggle_icon"])
+        self.assertEqual(
+            style.configured[_TTK_STYLE_NAMES["button"]]["background"],
+            final_palette["button_bg"],
+        )
+
+    def test_apply_theme_to_widgets_handles_light_dark_light_toggle_sequence(self):
+        style = FakeStyle()
+        window = FakeWidget(bg="window")
+        label_buildid = FakeWidget(bg="label-bg", fg="label-fg")
+        label_cheats = FakeWidget(bg="label-bg", fg="label-fg")
+        label_dnd_status = FakeWidget(bg="status-bg", fg="status-fg")
+        checkbox_include_name = FakeWidget()
+        entry_buildid = FakeWidget()
+        text_cheats = FakeWidget()
+        browse_button = FakeWidget()
+        convert_button = FakeWidget()
+        darkmode_button = FakeWidget(text="placeholder")
+
+        _apply_theme_to_widgets(
+            palette=_get_theme_palette(False),
+            style=style,
+            window=window,
+            label_buildid=label_buildid,
+            label_cheats=label_cheats,
+            label_dnd_status=label_dnd_status,
+            checkbox_include_name=checkbox_include_name,
+            entry_buildid=entry_buildid,
+            text_cheats=text_cheats,
+            browse_button=browse_button,
+            convert_button=convert_button,
+            darkmode_button=darkmode_button,
+            text_is_placeholder=True,
+        )
+        _apply_theme_to_widgets(
+            palette=_get_theme_palette(True),
+            style=style,
+            window=window,
+            label_buildid=label_buildid,
+            label_cheats=label_cheats,
+            label_dnd_status=label_dnd_status,
+            checkbox_include_name=checkbox_include_name,
+            entry_buildid=entry_buildid,
+            text_cheats=text_cheats,
+            browse_button=browse_button,
+            convert_button=convert_button,
+            darkmode_button=darkmode_button,
+            text_is_placeholder=True,
+        )
+        _apply_theme_to_widgets(
+            palette=_get_theme_palette(False),
+            style=style,
+            window=window,
+            label_buildid=label_buildid,
+            label_cheats=label_cheats,
+            label_dnd_status=label_dnd_status,
+            checkbox_include_name=checkbox_include_name,
+            entry_buildid=entry_buildid,
+            text_cheats=text_cheats,
+            browse_button=browse_button,
+            convert_button=convert_button,
+            darkmode_button=darkmode_button,
+            text_is_placeholder=True,
+        )
+
+        final_palette = _get_theme_palette(False)
+        self.assertEqual(window.options["bg"], final_palette["window_bg"])
+        self.assertEqual(text_cheats.options["fg"], final_palette["placeholder_fg"])
+        self.assertEqual(darkmode_button.options["text"], final_palette["toggle_icon"])
 
 
 if __name__ == "__main__":
