@@ -11,11 +11,12 @@ Supports `Browse .txt File`, manual paste, optional drag-and-drop, dark mode, an
 ## Table of Contents
 
 - [Features](#features)  
+- [Compatibility](#compatibility)  
 - [Requirements](#requirements)  
 - [Installation](#installation)  
   - [Python Version](#python-version)  
   - [Pip Install Option](#pip-install-option)  
-  - [Executable Version](#executable-version)  
+  - [Release Artifacts](#release-artifacts)  
   - [Build from Source](#build-from-source)  
 - [Usage](#usage)  
 - [Screenshots](#screenshots)  
@@ -32,7 +33,15 @@ Supports `Browse .txt File`, manual paste, optional drag-and-drop, dark mode, an
 - ✅ Auto-detect Build ID from filename  
 - ✅ Generates separate folders per Build ID to prevent mix-ups  
 - ✅ Light/Dark mode toggle  
-- ✅ Windows/macOS/Linux builds via GitHub Actions  
+
+---
+
+## Compatibility
+
+- ✅ **Windows:** supported, with a packaged `nxCheat_Splitter-windows.exe` release artifact
+- ✅ **macOS:** supported by the `macos-latest` GitHub Actions build job, with `nxCheat_Splitter-macos.app.zip` or `nxCheat_Splitter-macos` as the release artifact
+- ✅ **Linux:** supported by the `ubuntu-latest` GitHub Actions build job, with `nxCheat_Splitter-linux` as the release artifact
+- ℹ️ Optional drag-and-drop support depends on the local Python/Tk environment and `tkinterdnd2` availability on each platform
 
 ---
 
@@ -46,7 +55,7 @@ Supports `Browse .txt File`, manual paste, optional drag-and-drop, dark mode, an
   ```
   If the library is unavailable for the current environment, the app still works with `Browse .txt File` and manual paste.
 
-* Build tool (for creating standalone `.exe`):
+* Build tool (for creating standalone platform-native artifacts):
 
   ```
   pip install pyinstaller
@@ -82,13 +91,21 @@ Supports `Browse .txt File`, manual paste, optional drag-and-drop, dark mode, an
    ```
 5. Run the program:
 
-* **Python GUI launcher (`.pyw`)**
+* **Windows**
 
   ```
   pythonw src/nxCheat_Splitter.pyw
   ```
 
-  If `pythonw` is not available in your environment, run the same file with `python` or `python3`.
+  If `pythonw` is not available in your environment, run the same file with `python`.
+
+* **macOS / Linux**
+
+  ```
+  python3 src/nxCheat_Splitter.pyw
+  ```
+
+  If your environment maps Python 3 to `python`, run the same file with `python` instead.
 
 > **Note:** The shared application code lives in `src/nxCheat_Splitter/`, and the GUI launcher file is `src/nxCheat_Splitter.pyw`.
 
@@ -110,9 +127,9 @@ pip install ".[dnd]"
 nxcheat
 ```
 
-#### Executable Version
+#### Release Artifacts
 
-Download the artifact that matches your platform from the Releases page:
+Download the release artifact that matches your platform from the Releases page. The artifact names come from `.github/workflows/release-build.yml`:
 
 - **Windows:** `nxCheat_Splitter-windows.exe`
 - **macOS:** `nxCheat_Splitter-macos.app.zip` (or `nxCheat_Splitter-macos` binary fallback)
@@ -129,8 +146,17 @@ If you want to create your own standalone build:
    ```
 2. Run the platform build script in the project root:
 
-   - **Windows:** `build.bat`
-   - **macOS/Linux:** `./build.sh`
+   - **Windows**
+
+     ```
+     build.bat
+     ```
+
+   - **macOS / Linux**
+
+     ```
+     ./build.sh
+     ```
 
    The scripts:
 
@@ -148,7 +174,7 @@ If you want to create your own standalone build:
 
 ### GitHub Actions Releases
 
-The workflow `.github/workflows/release-build.yml` builds from the same source across:
+The workflow `.github/workflows/release-build.yml` builds and packages release artifacts from the same source across:
 
 - `windows-latest`
 - `macos-latest`
@@ -161,14 +187,14 @@ You can also trigger it manually via **workflow_dispatch** to test matrix builds
 
 - **Windows**
   - Icon preference: `assets/*.ico`
-  - Packaged artifact: `.exe`
+  - Packaged artifact: `nxCheat_Splitter-windows.exe`
 - **macOS**
   - Icon preference: `assets/*.icns`
   - Fallback icon: default app icon if `.icns` is missing
-  - Packaged artifact: `.app` bundle (zip in Releases), binary fallback if `.app` is not produced
+  - Packaged artifact: `nxCheat_Splitter-macos.app.zip`, with `nxCheat_Splitter-macos` as the fallback when no `.app` bundle is produced
 - **Linux**
   - Icon preference: `assets/*.png`
-  - Packaged artifact: ELF binary
+  - Packaged artifact: `nxCheat_Splitter-linux` ELF binary
 
 All platforms bundle the entire `assets/` directory inside the built artifact using PyInstaller.
 

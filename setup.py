@@ -28,6 +28,8 @@ setup(
     classifiers=[
         "Programming Language :: Python :: 3",
         "Operating System :: Microsoft :: Windows",
+        "Operating System :: MacOS",
+        "Operating System :: POSIX :: Linux",
         "License :: OSI Approved :: MIT License",
         "Topic :: Utilities",
     ],
