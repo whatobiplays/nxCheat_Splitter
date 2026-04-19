@@ -1,8 +1,9 @@
 # GUI library (built-in with Python, but listed for clarity)
 tkinter
 
-# Drag-and-drop support
-tkinterdnd2
+# Optional drag-and-drop support.
+# Install manually only when your environment supports tkinterdnd2:
+#   pip install tkinterdnd2
 
 # Build Python scripts into standalone executables
 pyinstaller

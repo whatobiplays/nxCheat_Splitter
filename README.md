@@ -2,9 +2,9 @@
 
 <img width="256" height="256" alt="converter" src="assets/icon.png" />
 
-A simple Windows tool to split Nintendo Switch cheat files into per-build-ID folders.  
+A cross-platform tool to split Nintendo Switch cheat files into per-build-ID folders.  
 Compatible with Eden Emulator and similar emulators that require cheats in individual folders.  
-Supports drag-and-drop, dark mode, and Windows 10 & 11.
+Supports `Browse .txt File`, manual paste, optional drag-and-drop, dark mode, and Windows/macOS/Linux.
 
 ---
 
@@ -27,11 +27,12 @@ Supports drag-and-drop, dark mode, and Windows 10 & 11.
 
 ## Features
 
-- ✅ Drag-and-drop `.txt` cheat files  
+- ✅ `Browse .txt File` and manual paste as first-class input workflows  
+- ✅ Optional drag-and-drop `.txt` file loading when supported by the current environment  
 - ✅ Auto-detect Build ID from filename  
 - ✅ Generates separate folders per Build ID to prevent mix-ups  
 - ✅ Light/Dark mode toggle  
-- ✅ Windows 10 & 11 compatible  
+- ✅ Windows/macOS/Linux builds via GitHub Actions  
 
 ---
 
@@ -39,10 +40,11 @@ Supports drag-and-drop, dark mode, and Windows 10 & 11.
 
 - Python 3.10+  
 - `tkinter` (built-in with Python)  
-- Optional for drag-and-drop:  
+- Optional, platform-dependent drag-and-drop support:  
   ```
   pip install tkinterdnd2
   ```
+  If the library is unavailable for the current environment, the app still works with `Browse .txt File` and manual paste.
 
 * Build tool (for creating standalone `.exe`):
 
@@ -50,10 +52,7 @@ Supports drag-and-drop, dark mode, and Windows 10 & 11.
   pip install pyinstaller
   ```
 
-> **Note:** Both `.py` and `.pyw` versions use the same dependencies.
->
-> * `.py` shows a console window alongside the GUI.
-> * `.pyw` runs the GUI without a console window.
+> **Note:** The package entry point and the `.pyw` launcher use the same dependencies. Drag-and-drop remains optional in both cases.
 
 ---
 
@@ -71,26 +70,27 @@ Supports drag-and-drop, dark mode, and Windows 10 & 11.
    ```
    cd nxCheat_Splitter
    ```
-3. Install dependencies:
+3. Install base dependencies:
 
    ```
    pip install -r requirements.txt
    ```
-4. Run the program:
+4. Optional: install drag-and-drop support when your platform and Tk setup support `tkinterdnd2`:
 
-* **Python GUI with console (`.py`)**
+   ```
+   pip install tkinterdnd2
+   ```
+5. Run the program:
 
-  ```
-  python src/nxCheat_Splitter.py
-  ```
-
-* **Python GUI without console (`.pyw`)**
+* **Python GUI launcher (`.pyw`)**
 
   ```
   pythonw src/nxCheat_Splitter.pyw
   ```
 
-> **Note:** The `.py` and `.pyw` files are located in the `src/` folder.
+  If `pythonw` is not available in your environment, run the same file with `python` or `python3`.
+
+> **Note:** The shared application code lives in `src/nxCheat_Splitter/`, and the GUI launcher file is `src/nxCheat_Splitter.pyw`.
 
 #### Pip Install Option
 
@@ -103,42 +103,89 @@ nxcheat
 
 This launches the GUI directly.
 
+If you also want optional drag-and-drop support through package extras:
+
+```
+pip install ".[dnd]"
+nxcheat
+```
+
 #### Executable Version
 
-1. Download `nxCheat_Splitter.exe` from the `dist/` folder or the Releases page.
-2. Double-click to run — no Python installation required.
+Download the artifact that matches your platform from the Releases page:
 
-> **Note:** The `.exe` is located in the `dist/` folder.
+- **Windows:** `nxCheat_Splitter-windows.exe`
+- **macOS:** `nxCheat_Splitter-macos.app.zip` (or `nxCheat_Splitter-macos` binary fallback)
+- **Linux:** `nxCheat_Splitter-linux` (ELF binary)
 
 #### Build from Source
 
-If you want to create your own executable (`nxCheat_Splitter.exe`):
+If you want to create your own standalone build:
 
 1. Ensure `pyinstaller` is installed:
 
    ```
    pip install pyinstaller
    ```
-2. Run the provided `build.bat` in the project root.
+2. Run the platform build script in the project root:
 
-   * Automatically detects the main Python script (`src/nxCheat_Splitter.py` or `.pyw`) and icon (`assets/icon.ico`).
-   * Includes the `assets` folder in the `.exe`.
-   * The output `.exe` is named `nxCheat_Splitter.exe` in the `dist/` folder.
-   * Automatically deletes the `.spec` and `build/` folder after building to keep the repo clean.
+   - **Windows:** `build.bat`
+   - **macOS/Linux:** `./build.sh`
+
+   The scripts:
+
+   * Automatically detect the main Python script (`src/nxCheat_Splitter.py` or `.pyw`).
+   * Include the `assets/` directory using OS-specific PyInstaller `--add-data` separator:
+     - Windows: `;`
+     - macOS/Linux: `:`
+   * Produce platform-native outputs in `dist/`:
+     - Windows: `nxCheat_Splitter.exe`
+     - macOS: `nxCheat_Splitter.app` (or Mach-O binary fallback)
+     - Linux: `nxCheat_Splitter` (ELF binary)
+   * Remove generated `.spec` and `build/` folders after completion.
 
 > **Note:** The build script works even if the project folder is renamed.
+
+### GitHub Actions Releases
+
+The workflow `.github/workflows/release-build.yml` builds from the same source across:
+
+- `windows-latest`
+- `macos-latest`
+- `ubuntu-latest`
+
+When a GitHub Release is published, the workflow builds and uploads release assets for each OS.
+You can also trigger it manually via **workflow_dispatch** to test matrix builds without publishing.
+
+### Icons and Bundled Assets by Platform
+
+- **Windows**
+  - Icon preference: `assets/*.ico`
+  - Packaged artifact: `.exe`
+- **macOS**
+  - Icon preference: `assets/*.icns`
+  - Fallback icon: default app icon if `.icns` is missing
+  - Packaged artifact: `.app` bundle (zip in Releases), binary fallback if `.app` is not produced
+- **Linux**
+  - Icon preference: `assets/*.png`
+  - Packaged artifact: ELF binary
+
+All platforms bundle the entire `assets/` directory inside the built artifact using PyInstaller.
 
 ---
 
 ### Usage
 
 1. Ensure your cheat file is named `BUILDID.txt`, e.g., `421C5411B487EB4D.txt`.
-2. Open the program (`.py`, `.pyw`, or `nxCheat_Splitter.exe`).
-3. Paste cheats into the text box **or** drag-and-drop a `.txt` file **or** use `Browse .txt File`.
-4. Enter the Build ID manually if it is not automatically detected.
-5. Click **Split Cheat File Into Folders**.
+2. Open the program through the `src/nxCheat_Splitter.pyw` launcher, the installed `nxcheat` command, or a packaged executable.
+3. Use **Browse .txt File** to load your cheat file, or paste cheats into the text box.
+4. If the app shows drag-and-drop as available at startup, you can also drag-and-drop a `.txt` file as an optional shortcut.
+5. Enter the Build ID manually if it is not automatically detected.
+6. Click **Split Cheat File Into Folders**.
 
-> **Note:** Output folders are created **next to the `.py`, `.pyw`, or `.exe` file**.
+> **Note:** When drag-and-drop support is unavailable in the current environment, the app shows a startup info label and `Browse .txt File` remains the primary supported file-loading workflow.
+
+> **Note:** Output folders are created **next to the launcher or packaged executable that you run**.
 
 Output folders will have this structure:
 

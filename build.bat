@@ -1,8 +1,7 @@
 @echo off
 REM ========================================
-REM nxCheat_Splitter Build Script
+REM nxCheat_Splitter Build Script (Windows)
 REM Builds a standalone nxCheat_Splitter.exe from src/*.pyw or src/*.py using PyInstaller
-REM Works even if the main folder is renamed
 REM ========================================
 
 REM Get the directory of this batch file
@@ -13,6 +12,7 @@ SET SRC_DIR=%ROOT_DIR%src
 SET ASSETS_DIR=%ROOT_DIR%assets
 SET DIST_DIR=%ROOT_DIR%dist
 SET BUILD_DIR=%ROOT_DIR%build
+SET ADD_DATA_SEP=;
 
 REM Find the main Python script in src (prioritize .pyw)
 FOR %%F IN ("%SRC_DIR%\*.pyw") DO SET MAIN_SCRIPT=%%F
@@ -22,7 +22,7 @@ IF NOT DEFINED MAIN_SCRIPT (
 
 IF NOT DEFINED MAIN_SCRIPT (
     ECHO ERROR: No Python script found in %SRC_DIR%.
-    PAUSE
+    IF NOT "%CI%"=="true" PAUSE
     EXIT /B 1
 )
 
@@ -40,7 +40,7 @@ IF EXIST "%DIST_DIR%" rmdir /s /q "%DIST_DIR%"
 IF EXIST "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"
 
 REM Build the .exe as nxCheat_Splitter.exe
-pyinstaller --noconsole --windowed --onefile %ICON_OPTION% --add-data "%ASSETS_DIR%";assets -n nxCheat_Splitter "%MAIN_SCRIPT%"
+pyinstaller --noconsole --windowed --onefile %ICON_OPTION% --add-data "%ASSETS_DIR%%ADD_DATA_SEP%assets" -n nxCheat_Splitter "%MAIN_SCRIPT%"
 
 REM Delete the .spec file to keep folder clean
 IF EXIST "%ROOT_DIR%nxCheat_Splitter.spec" del "%ROOT_DIR%nxCheat_Splitter.spec"
@@ -49,5 +49,5 @@ REM Delete the build folder to keep project clean
 IF EXIST "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"
 
 REM Done
-ECHO Build complete. The .exe is in %DIST_DIR%\nxCheat_Splitter.exe
-PAUSE
+ECHO Build complete. Artifact: %DIST_DIR%\nxCheat_Splitter.exe
+IF NOT "%CI%"=="true" PAUSE

@@ -3,7 +3,7 @@ import re
 import tkinter as tk
 from tkinter import messagebox, filedialog, scrolledtext
 
-# Drag-and-drop support for Windows 10 & 11
+# Optional drag-and-drop support.
 try:
     from tkdnd import DND_FILES
     dnd_available = True
@@ -24,17 +24,23 @@ VERSION = "1.1.0"
 # ------------------------
 
 def sanitize_name(name):
+    """Return a filesystem-safe cheat name for the output folder."""
+
     invalid = r'<>:"/\|?*'
     for ch in invalid:
         name = name.replace(ch, "_")
     return name.strip()
 
 def extract_build_id_from_filename(path):
+    """Return the build ID encoded in the selected cheat filename."""
+
     filename = os.path.basename(path)
     build_id, _ = os.path.splitext(filename)
     return build_id.strip()
 
 def parse_cheats(cheat_text):
+    """Extract non-empty cheat blocks while ignoring section markers."""
+
     pattern = r"\[([^\]]+)\]\s*([^[]*)"
     matches = re.findall(pattern, cheat_text, flags=re.MULTILINE)
     cleaned = []
@@ -51,6 +57,8 @@ def parse_cheats(cheat_text):
     return cleaned
 
 def create_eden_files(build_id, cheats, include_name):
+    """Write one cheat file per parsed cheat block under the build ID folder."""
+
     output_root = os.path.join(build_id)
     os.makedirs(output_root, exist_ok=True)
     created = []
@@ -70,6 +78,117 @@ def create_eden_files(build_id, cheats, include_name):
         created.append(file_path)
 
     return created
+
+def get_placeholder_text(dnd_is_available):
+    """Return text box instructions that match the current input options."""
+
+    instructions = [
+        "Instructions:",
+        " • Use 'Browse .txt File' to load a cheat file",
+        " • Or paste cheat text here",
+    ]
+
+    if dnd_is_available:
+        instructions.append(" • Optional: drag and drop a cheat file")
+
+    instructions.extend(
+        [
+            "",
+            "⚠ Warning: The file must be named BUILDID.txt!",
+        ]
+    )
+
+    return "\n".join(instructions)
+
+def get_dnd_unavailable_message(dnd_is_available):
+    """Return startup guidance when drag-and-drop support is not available."""
+
+    if dnd_is_available:
+        return None
+
+    return (
+        "Drag-and-drop is unavailable in this environment. "
+        "Use 'Browse .txt File' to load a cheat file, or paste cheat text manually."
+    )
+
+
+def _capture_widget_options(widget, option_names):
+    """Return a widget's current values for the requested Tk option names."""
+
+    return {option: widget.cget(option) for option in option_names}
+
+
+def _capture_control_theme_defaults(
+    *,
+    darkmode_button,
+    browse_button,
+    convert_button,
+    checkbox_include_name,
+):
+    """Capture the control colors that represent the active system theme."""
+
+    return {
+        "darkmode_button": _capture_widget_options(
+            darkmode_button,
+            ("bg", "fg", "text"),
+        ),
+        "browse_button": _capture_widget_options(
+            browse_button,
+            ("bg", "fg"),
+        ),
+        "convert_button": _capture_widget_options(
+            convert_button,
+            ("bg", "fg"),
+        ),
+        "checkbox_include_name": _capture_widget_options(
+            checkbox_include_name,
+            ("bg", "fg", "selectcolor"),
+        ),
+    }
+
+
+def _apply_theme_to_widgets(
+    *,
+    dark_mode_on,
+    window,
+    label_buildid,
+    label_cheats,
+    label_dnd_status,
+    checkbox_include_name,
+    entry_buildid,
+    text_cheats,
+    browse_button,
+    convert_button,
+    darkmode_button,
+    control_theme_defaults,
+):
+    """Apply the current theme while restoring cached control defaults in light mode."""
+
+    bg = "#1e1e1e" if dark_mode_on else "#f0f0f0"
+    fg = "#ffffff" if dark_mode_on else "#000000"
+    txt_bg = "#2b2b2b" if dark_mode_on else "white"
+    info_fg = "#ffd27f" if dark_mode_on else "#8a5c00"
+
+    window.configure(bg=bg)
+    label_buildid.configure(bg=bg, fg=fg)
+    label_cheats.configure(bg=bg, fg=fg)
+    if label_dnd_status is not None:
+        label_dnd_status.configure(bg=bg, fg=info_fg)
+
+    entry_buildid.configure(bg=txt_bg, fg=fg, insertbackground=fg)
+    text_cheats.configure(bg=txt_bg, fg=fg, insertbackground=fg)
+
+    if dark_mode_on:
+        checkbox_include_name.configure(bg=bg, fg=fg, selectcolor=bg)
+        browse_button.configure(bg="#3c3c3c", fg=fg)
+        convert_button.configure(bg="#3c3c3c", fg=fg)
+        darkmode_button.configure(bg="#3c3c3c", fg=fg, text="🌑")
+        return
+
+    checkbox_include_name.configure(**control_theme_defaults["checkbox_include_name"])
+    browse_button.configure(**control_theme_defaults["browse_button"])
+    convert_button.configure(**control_theme_defaults["convert_button"])
+    darkmode_button.configure(**control_theme_defaults["darkmode_button"])
 
 # ------------------------
 # GUI Functions
@@ -148,21 +267,20 @@ def main():
         nonlocal dark_mode_on
         dark_mode_on = not dark_mode_on
 
-        bg = "#1e1e1e" if dark_mode_on else "#f0f0f0"
-        fg = "#ffffff" if dark_mode_on else "#000000"
-        txt_bg = "#2b2b2b" if dark_mode_on else "white"
-        btn_bg = "#3c3c3c" if dark_mode_on else "SystemButtonFace"
-        icon = "🌑" if dark_mode_on else "🔆"
-
-        window.configure(bg=bg)
-        label_buildid.configure(bg=bg, fg=fg)
-        label_cheats.configure(bg=bg, fg=fg)
-        checkbox_include_name.configure(bg=bg, fg=fg, selectcolor=bg)
-        entry_buildid.configure(bg=txt_bg, fg=fg, insertbackground=fg)
-        text_cheats.configure(bg=txt_bg, fg=fg, insertbackground=fg)
-        convert_button.configure(bg=btn_bg, fg=fg)
-        browse_button.configure(bg=btn_bg, fg=fg)
-        darkmode_button.configure(bg=btn_bg, fg=fg, text=icon)
+        _apply_theme_to_widgets(
+            dark_mode_on=dark_mode_on,
+            window=window,
+            label_buildid=label_buildid,
+            label_cheats=label_cheats,
+            label_dnd_status=label_dnd_status,
+            checkbox_include_name=checkbox_include_name,
+            entry_buildid=entry_buildid,
+            text_cheats=text_cheats,
+            browse_button=browse_button,
+            convert_button=convert_button,
+            darkmode_button=darkmode_button,
+            control_theme_defaults=control_theme_defaults,
+        )
 
     # ------------------------
     # GUI Setup
@@ -190,19 +308,25 @@ def main():
     browse_button = tk.Button(window, text="Browse .txt File", command=browse_file)
     browse_button.pack(pady=5)
 
+    dnd_status_message = get_dnd_unavailable_message(dnd_available)
+    label_dnd_status = None
+    if dnd_status_message is not None:
+        label_dnd_status = tk.Label(
+            window,
+            text=dnd_status_message,
+            fg="#8a5c00",
+            wraplength=720,
+            justify="center",
+        )
+        label_dnd_status.pack(pady=(0, 5))
+
     label_cheats = tk.Label(window, text="Cheat Text:")
     label_cheats.pack(pady=5)
 
     text_cheats = scrolledtext.ScrolledText(window, width=100, height=25, fg="grey")
     text_cheats.pack(pady=5)
 
-    placeholder = (
-        "Instructions:\n"
-        " • Paste cheat list here\n"
-        " • Or drag and drop a cheat file\n"
-        " • Or use 'Browse .txt File'\n\n"
-        "⚠ Warning: The file must be named BUILDID.txt!"
-    )
+    placeholder = get_placeholder_text(dnd_available)
 
     text_cheats.insert(tk.END, placeholder)
 
@@ -233,6 +357,13 @@ def main():
         height=2
     )
     convert_button.pack(pady=10)
+
+    control_theme_defaults = _capture_control_theme_defaults(
+        darkmode_button=darkmode_button,
+        browse_button=browse_button,
+        convert_button=convert_button,
+        checkbox_include_name=checkbox_include_name,
+    )
 
     if dnd_available:
         text_cheats.drop_target_register(DND_FILES)

@@ -9,19 +9,20 @@ setup(
     name="nxCheat_Splitter",
     version="1.1.0",  # updated version
     author="Ninjistix",
-    description="A simple Windows tool to split Nintendo Switch cheat files into per-build-ID folders.",
+    description="A cross-platform tool to split Nintendo Switch cheat files into per-build-ID folders.",
     long_description=long_description,
     long_description_content_type="text/markdown",
     url="https://github.com/Ninjistix/nxCheat_Splitter",
     packages=find_packages(where="src"),
     package_dir={"": "src"},
     include_package_data=True,
-    install_requires=[
-        "tkinterdnd2"
-    ],
+    install_requires=[],
+    extras_require={
+        "dnd": ["tkinterdnd2"],
+    },
     entry_points={
         "console_scripts": [
-            "nxcheat=cheat_converter_gui:main"
+            "nxcheat=nxCheat_Splitter:main"
         ],
     },
     classifiers=[
